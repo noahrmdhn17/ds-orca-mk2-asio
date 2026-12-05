@@ -1,0 +1,55 @@
+name: ASIO bridge CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/mk2-asio-port
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            machine: X64
+            platform: x64
+            dll: ds_orca_asio64.dll
+            test: asio_host_test64.exe
+          - arch: x86
+            machine: X86
+            platform: Win32
+            dll: ds_orca_asio32.dll
+            test: asio_host_test32.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${ matrix.arch }
+
+      - name: Build ASIO DLL and host test
+        shell: cmd
+        run: |
+          if not exist build\${ matrix.platform }\Release mkdir build\${ matrix.platform }\Release
+          if not exist build\obj\${ matrix.platform }\Release\asio mkdir build\obj\${ matrix.platform }\Release\asio
+          if not exist build\obj\${ matrix.platform }\Release\asio_test mkdir build\obj\${ matrix.platform }\Release\asio_test
+          rc /nologo /Iasio /fobuild\obj\${ matrix.platform }\Release\asio\control_panel.res asio\control_panel.rc
+          cl /nologo /MT /O2 /W4 /WX /GS /EHsc /std:c++17 /DUNICODE /D_UNICODE /DWIN32 /DNDEBUG /D_WINDOWS /D_USRDLL /D_WIN32_WINNT=0x0600 /DNTDDI_VERSION=0x06000000 /I. /Iasio /c /Fobuild\obj\${ matrix.platform }\Release\asio\ds_orca_asio.obj asio\ds_orca_asio.cpp
+          cl /nologo /MT /O2 /W4 /WX /GS /EHsc /std:c++17 /DUNICODE /D_UNICODE /DWIN32 /DNDEBUG /D_WINDOWS /D_USRDLL /D_WIN32_WINNT=0x0600 /DNTDDI_VERSION=0x06000000 /I. /Iasio /c /Fobuild\obj\${ matrix.platform }\Release\asio\control_panel.obj asio\control_panel.cpp
+          link /nologo /DLL /MACHINE:${ matrix.machine } /SUBSYSTEM:WINDOWS,6.00 /OPT:REF /OPT:ICF /DEF:asio\ds_orca_asio.def /OUT:build\${ matrix.platform }\Release\${ matrix.dll } build\obj\${ matrix.platform }\Release\asio\ds_orca_asio.obj build\obj\${ matrix.platform }\Release\asio\control_panel.obj build\obj\${ matrix.platform }\Release\asio\control_panel.res ole32.lib user32.lib advapi32.lib setupapi.lib avrt.lib uuid.lib
+          cl /nologo /MT /O2 /W4 /WX /GS /EHsc /std:c++17 /DUNICODE /D_UNICODE /DWIN32 /DNDEBUG /D_CONSOLE /D_WIN32_WINNT=0x0600 /DNTDDI_VERSION=0x06000000 /I. /Iasio /c /Fobuild\obj\${ matrix.platform }\Release\asio_test\asio_host_test.obj tests\asio_host_test.cpp
+          link /nologo /MACHINE:${ matrix.machine } /SUBSYSTEM:CONSOLE,6.00 /OPT:REF /OPT:ICF /OUT:build\${ matrix.platform }\Release\${ matrix.test } build\obj\${ matrix.platform }\Release\asio_test\asio_host_test.obj ole32.lib advapi32.lib setupapi.lib user32.lib uuid.lib
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ds-orca-mk2-asio-${ matrix.arch }
+          path: |
+            build/${ matrix.platform }/Release/${ matrix.dll }
+            build/${ matrix.platform }/Release/${ matrix.test }
