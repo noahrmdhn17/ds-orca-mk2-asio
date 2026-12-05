@@ -416,7 +416,7 @@ static void RunControlPanelAutomated(IASIO* asio, PanelAutomationParams& params)
 
 static int RunComSmokeTest(const wchar_t* dllPath) {
     std::printf("=== DS-ORCA MK2 ASIO COM Smoke Test (no registry/audio changes) ===\n");
-    if (dllPath == nullptr || dllPath[0] == L'\\0') {
+    if (dllPath == nullptr || dllPath[0] == L'\0') {
         std::fprintf(stderr, "A DLL path is required for --com-smoke.\n");
         return 2;
     }
