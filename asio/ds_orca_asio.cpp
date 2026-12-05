@@ -115,7 +115,7 @@ bool IsDsOrcaEndpoint(IMMDevice* pDev) {
                             static_cast<DWORD>(_countof(currentId)), nullptr)) {
                         // Walk up the devnode tree: the USB VID/PID may be an
                         // ancestor rather than the endpoint's immediate parent.
-                        for (unsigned depth = 0; depth < 8 && currentId[0] != L'\\0'; ++depth) {
+                        for (unsigned depth = 0; depth < 8 && currentId[0] != L'\0'; ++depth) {
                             if (ContainsCaseInsensitive(currentId, L"VID_320C") &&
                                 ContainsCaseInsensitive(currentId, L"PID_1B0A")) {
                                 matches = true;
@@ -134,7 +134,7 @@ bool IsDsOrcaEndpoint(IMMDevice* pDev) {
                                     devices, &currentInfo, &DEVPKEY_Device_Parent, &propertyType,
                                     reinterpret_cast<PBYTE>(parentId), sizeof(parentId),
                                     &requiredParentSize, 0) ||
-                                propertyType != DEVPROP_TYPE_STRING || parentId[0] == L'\\0')
+                                propertyType != DEVPROP_TYPE_STRING || parentId[0] == L'\0')
                                 break;
 
                             wcsncpy_s(currentId, _countof(currentId), parentId, _TRUNCATE);
