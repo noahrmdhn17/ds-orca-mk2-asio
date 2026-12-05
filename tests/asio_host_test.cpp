@@ -469,6 +469,100 @@ static int RunComSmokeTest(const wchar_t* dllPath) {
     return 0;
 }
 
+static int RunInitSmokeTest(const wchar_t* dllPath) {
+    std::printf("=== DS-ORCA MK2 ASIO Init Smoke Test (no stream / no registry writes) ===\n");
+    if (dllPath == nullptr || dllPath[0] == L'\\0') {
+        std::fprintf(stderr, "A DLL path is required for --init-smoke.\\n");
+        return 2;
+    }
+
+    HRESULT comHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(comHr)) {
+        std::fprintf(stderr, "CoInitializeEx failed: hr=0x%08lX\\n", static_cast<unsigned long>(comHr));
+        return 1;
+    }
+
+    HMODULE hDll = LoadLibraryW(dllPath);
+    if (!hDll) {
+        std::fprintf(stderr, "LoadLibraryW failed (err=%lu)\\n", static_cast<unsigned long>(GetLastError()));
+        CoUninitialize();
+        return 1;
+    }
+
+    using PFN_DllGetClassObject = HRESULT(STDAPICALLTYPE*)(REFCLSID, REFIID, LPVOID*);
+    auto pGetClass = reinterpret_cast<PFN_DllGetClassObject>(GetProcAddress(hDll, "DllGetClassObject"));
+    if (!pGetClass) {
+        std::fprintf(stderr, "DllGetClassObject export missing.\\n");
+        FreeLibrary(hDll);
+        CoUninitialize();
+        return 1;
+    }
+
+    IClassFactory* factory = nullptr;
+    HRESULT hr = pGetClass(kClsidDsOrcaAsio, IID_IClassFactory, reinterpret_cast<void**>(&factory));
+    if (FAILED(hr) || !factory) {
+        std::fprintf(stderr, "DllGetClassObject failed: hr=0x%08lX\\n", static_cast<unsigned long>(hr));
+        FreeLibrary(hDll);
+        CoUninitialize();
+        return 1;
+    }
+
+    IASIO* asio = nullptr;
+    hr = factory->CreateInstance(nullptr, kClsidDsOrcaAsio, reinterpret_cast<void**>(&asio));
+    if (FAILED(hr) || !asio) {
+        std::fprintf(stderr, "CreateInstance failed: hr=0x%08lX\\n", static_cast<unsigned long>(hr));
+        factory->Release();
+        FreeLibrary(hDll);
+        CoUninitialize();
+        return 1;
+    }
+
+    char name[32] = {};
+    asio->getDriverName(name);
+    std::printf("[INFO] Driver name: %s\\n", name);
+    if (std::strcmp(name, "DS-ORCA MK2") != 0) {
+        std::fprintf(stderr, "Unexpected driver identity.\\n");
+        asio->Release();
+        factory->Release();
+        FreeLibrary(hDll);
+        CoUninitialize();
+        return 1;
+    }
+
+    if (asio->init(nullptr) != ASIOTrue) {
+        char err[124] = {};
+        asio->getErrorMessage(err);
+        std::fprintf(stderr, "init(NULL) failed: %s\\n", err);
+        asio->Release();
+        factory->Release();
+        FreeLibrary(hDll);
+        CoUninitialize();
+        return 1;
+    }
+
+    long inputs = 0, outputs = 0;
+    ASIOError chErr = asio->getChannels(&inputs, &outputs);
+    ASIOSampleRate rate = 0.0;
+    ASIOError rateErr = asio->getSampleRate(&rate);
+    std::printf("[INFO] Channels: %ld input / %ld output\\n", inputs, outputs);
+    std::printf("[INFO] Current sample rate: %.0f Hz\\n", rate);
+
+    const bool ok = chErr == ASE_OK && rateErr == ASE_OK && inputs >= 0 && outputs > 0 && rate > 0.0;
+    asio->Release();
+    factory->Release();
+    FreeLibrary(hDll);
+    CoUninitialize();
+
+    if (!ok) {
+        std::fprintf(stderr, "FAIL: init succeeded but channel/rate query failed.\\n");
+        return 1;
+    }
+    std::printf("[PASS] init() + channel/rate queries\\n");
+    std::printf("[PASS] No createBuffers(), start(), control panel, or registry writes performed\\n");
+    std::printf("PASS\\n");
+    return 0;
+}
+
 static int RunUnitTests(const wchar_t* dllPath) {
     std::printf("=== DS-ORCA MK3 ASIO Unit Compliance Tests ===\n");
     VerifyVtableSlotOrderAndCount();
@@ -1322,7 +1416,7 @@ static std::wstring DefaultDllNameForArch() {
 
 int wmain(int argc, wchar_t* argv[]) {
     bool unitMode = false;
-    bool comSmokeMode = false;
+    bool comSmokeMode = false;\n    bool initSmokeMode = false;
     bool liveMode = false;
     bool toneMode = false;
     bool testPanel = true;
@@ -1365,7 +1459,7 @@ int wmain(int argc, wchar_t* argv[]) {
         }
     }
 
-    if (!unitMode && !comSmokeMode && !liveMode && !toneMode) {
+    if (!unitMode && !comSmokeMode && !initSmokeMode && !liveMode && !toneMode) {
         std::fprintf(stderr,
             "Usage: asio_host_test [--com-smoke | --unit | --live | --tone] [--dll <path>] [--hold <ms>]\n"
             "                      [--rate <hz>] [--buffer <samples>] [--seconds <N>] [--freq <hz>] [--amp <0..1>] [--no-panel]\n");
@@ -1373,7 +1467,7 @@ int wmain(int argc, wchar_t* argv[]) {
     }
 
     std::wstring defaultDll;
-    if ((unitMode || comSmokeMode) && dllPath == nullptr) {
+    if ((unitMode || comSmokeMode || initSmokeMode) && dllPath == nullptr) {
         defaultDll = DefaultDllNameForArch();
         dllPath = defaultDll.c_str();
     }
