@@ -343,10 +343,12 @@ public:
     }
 
     ASIOError createBuffers(ASIOBufferInfo* bufferInfos, long numChannels, long bufferSize, ASIOCallbacks* callbacks) override {
+        // disposeBuffers() acquires m_cs internally, so it must run before this
+        // method takes the lock. Calling it while holding m_cs deadlocks.
+        if (m_buffersCreated.load(std::memory_order_acquire)) disposeBuffers();
         EnterCriticalSection(&m_cs);
         if (!m_initialized.load(std::memory_order_acquire) || !m_pRenderDev) { LeaveCriticalSection(&m_cs); return ASE_NotPresent; }
         if (m_running.load(std::memory_order_acquire)) { LeaveCriticalSection(&m_cs); return ASE_InvalidMode; }
-        if (m_buffersCreated.load(std::memory_order_acquire)) { LeaveCriticalSection(&m_cs); disposeBuffers(); EnterCriticalSection(&m_cs); }
         if (!bufferInfos || !callbacks || numChannels <= 0 || numChannels > 4 || !DsOrcaIsValidBufferSamples(static_cast<uint32_t>(bufferSize))) {
             LeaveCriticalSection(&m_cs);
             return ASE_InvalidParameter;
