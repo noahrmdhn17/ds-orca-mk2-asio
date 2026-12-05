@@ -82,74 +82,72 @@ bool IsDsOrcaEndpoint(IMMDevice* pDev) {
     LPWSTR endpointId = nullptr;
     if (FAILED(pDev->GetId(&endpointId)) || !endpointId) return false;
 
-    // The IMMDevice ID is a device-interface path, not a device instance ID.
-    // Open it as an interface and let SetupAPI return the associated devnode.
-    bool matches = false;
-    HDEVINFO devices = SetupDiGetClassDevsW(
-        nullptr, nullptr, nullptr,
-        DIGCF_ALLCLASSES | DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+    // Convert the MMDevice endpoint interface path into its SWD devnode ID.
+    // Example:
+    //   \\?\SWD#MMDEVAPI#{0.0.0.00000000}.{...}#{e632...}
+    // becomes:
+    //   SWD\MMDEVAPI\{0.0.0.00000000}.{...}
+    std::wstring instanceId(endpointId);
+    CoTaskMemFree(endpointId);
 
-    if (devices != INVALID_HANDLE_VALUE) {
-        SP_DEVICE_INTERFACE_DATA interfaceData{};
-        interfaceData.cbSize = sizeof(interfaceData);
+    const size_t classSuffix = instanceId.rfind(L"#{");
+    if (classSuffix != std::wstring::npos)
+        instanceId.resize(classSuffix);
 
-        if (SetupDiOpenDeviceInterfaceW(devices, endpointId, 0, &interfaceData)) {
-            DWORD requiredSize = 0;
-            SP_DEVINFO_DATA deviceInfo{};
-            deviceInfo.cbSize = sizeof(deviceInfo);
+    if (instanceId.compare(0, 4, L"\\\\?\\") == 0)
+        instanceId.erase(0, 4);
 
-            SetupDiGetDeviceInterfaceDetailW(
-                devices, &interfaceData, nullptr, 0, &requiredSize, nullptr);
-
-            if (GetLastError() == ERROR_INSUFFICIENT_BUFFER && requiredSize > 0) {
-                std::vector<BYTE> detailBuffer(requiredSize);
-                auto* detail = reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(detailBuffer.data());
-                detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
-                deviceInfo.cbSize = sizeof(deviceInfo);
-
-                if (SetupDiGetDeviceInterfaceDetailW(
-                        devices, &interfaceData, detail, requiredSize, nullptr, &deviceInfo)) {
-                    wchar_t currentId[512] = {};
-                    if (SetupDiGetDeviceInstanceIdW(
-                            devices, &deviceInfo, currentId,
-                            static_cast<DWORD>(_countof(currentId)), nullptr)) {
-                        // Walk up the devnode tree: the USB VID/PID may be an
-                        // ancestor rather than the endpoint's immediate parent.
-                        for (unsigned depth = 0; depth < 8 && currentId[0] != L'\0'; ++depth) {
-                            if (ContainsCaseInsensitive(currentId, L"VID_320C") &&
-                                ContainsCaseInsensitive(currentId, L"PID_1B0A")) {
-                                matches = true;
-                                break;
-                            }
-
-                            SP_DEVINFO_DATA currentInfo{};
-                            currentInfo.cbSize = sizeof(currentInfo);
-                            if (!SetupDiOpenDeviceInfoW(devices, currentId, nullptr, 0, &currentInfo))
-                                break;
-
-                            wchar_t parentId[512] = {};
-                            DEVPROPTYPE propertyType = 0;
-                            DWORD requiredParentSize = 0;
-                            if (!SetupDiGetDevicePropertyW(
-                                    devices, &currentInfo, &DEVPKEY_Device_Parent, &propertyType,
-                                    reinterpret_cast<PBYTE>(parentId), sizeof(parentId),
-                                    &requiredParentSize, 0) ||
-                                propertyType != DEVPROP_TYPE_STRING || parentId[0] == L'\0')
-                                break;
-
-                            wcsncpy_s(currentId, _countof(currentId), parentId, _TRUNCATE);
-                        }
-                    }
-                }
-            }
-        }
-        SetupDiDestroyDeviceInfoList(devices);
+    for (wchar_t& ch : instanceId) {
+        if (ch == L'#') ch = L'\\';
     }
 
-    CoTaskMemFree(endpointId);
+    if (instanceId.empty()) return false;
+
+    HDEVINFO devices = SetupDiGetClassDevsW(
+        nullptr, nullptr, nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
+    if (devices == INVALID_HANDLE_VALUE) return false;
+
+    SP_DEVINFO_DATA deviceInfo{};
+    deviceInfo.cbSize = sizeof(deviceInfo);
+    bool matches = false;
+
+    if (SetupDiOpenDeviceInfoW(devices, instanceId.c_str(), nullptr, 0, &deviceInfo)) {
+        wchar_t currentId[512] = {};
+        if (SetupDiGetDeviceInstanceIdW(
+                devices, &deviceInfo, currentId,
+                static_cast<DWORD>(_countof(currentId)), nullptr)) {
+            // Walk up the devnode tree: the USB VID/PID may be an
+            // ancestor rather than the endpoint's immediate parent.
+            for (unsigned depth = 0; depth < 8 && currentId[0] != L'\0'; ++depth) {
+                if (ContainsCaseInsensitive(currentId, L"VID_320C") &&
+                    ContainsCaseInsensitive(currentId, L"PID_1B0A")) {
+                    matches = true;
+                    break;
+                }
+
+                SP_DEVINFO_DATA currentInfo{};
+                currentInfo.cbSize = sizeof(currentInfo);
+                if (!SetupDiOpenDeviceInfoW(devices, currentId, nullptr, 0, &currentInfo))
+                    break;
+
+                wchar_t parentId[512] = {};
+                DEVPROPTYPE propertyType = 0;
+                DWORD requiredParentSize = 0;
+                if (!SetupDiGetDevicePropertyW(
+                        devices, &currentInfo, &DEVPKEY_Device_Parent, &propertyType,
+                        reinterpret_cast<PBYTE>(parentId), sizeof(parentId),
+                        &requiredParentSize, 0) ||
+                    propertyType != DEVPROP_TYPE_STRING || parentId[0] == L'\0')
+                    break;
+
+                wcsncpy_s(currentId, _countof(currentId), parentId, _TRUNCATE);
+            }
+        }
+    }
+
+    SetupDiDestroyDeviceInfoList(devices);
     return matches;
 }
-
 IMMDevice* FindDsOrcaDevice(IMMDeviceEnumerator* pEnum, EDataFlow flow) {
     IMMDeviceCollection* pCol = nullptr;
     if (FAILED(pEnum->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, &pCol)) || !pCol) return nullptr;
