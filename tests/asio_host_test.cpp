@@ -1434,6 +1434,8 @@ int wmain(int argc, wchar_t* argv[]) {
             unitMode = true;
         } else if (std::wcscmp(argv[i], L"--com-smoke") == 0) {
             comSmokeMode = true;
+        } else if (std::wcscmp(argv[i], L"--init-smoke") == 0) {
+            initSmokeMode = true;
         } else if (std::wcscmp(argv[i], L"--live") == 0) {
             liveMode = true;
         } else if (std::wcscmp(argv[i], L"--tone") == 0) {
@@ -1462,7 +1464,7 @@ int wmain(int argc, wchar_t* argv[]) {
 
     if (!unitMode && !comSmokeMode && !initSmokeMode && !liveMode && !toneMode) {
         std::fprintf(stderr,
-            "Usage: asio_host_test [--com-smoke | --unit | --live | --tone] [--dll <path>] [--hold <ms>]\n"
+            "Usage: asio_host_test [--com-smoke | --init-smoke | --unit | --live | --tone] [--dll <path>] [--hold <ms>]\n"
             "                      [--rate <hz>] [--buffer <samples>] [--seconds <N>] [--freq <hz>] [--amp <0..1>] [--no-panel]\n");
         return 2;
     }
@@ -1473,6 +1475,10 @@ int wmain(int argc, wchar_t* argv[]) {
         dllPath = defaultDll.c_str();
     }
 
+    if (initSmokeMode) {
+        int rc = RunInitSmokeTest(dllPath);
+        if (rc != 0) return rc;
+    }
     if (comSmokeMode) {
         int rc = RunComSmokeTest(dllPath);
         if (rc != 0) return rc;
