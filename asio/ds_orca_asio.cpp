@@ -88,7 +88,7 @@ bool IsDsOrcaEndpoint(IMMDevice* pDev) {
         SP_DEVINFO_DATA deviceInfo{};
         deviceInfo.cbSize = sizeof(deviceInfo);
         if (SetupDiOpenDeviceInfoW(devices, endpointId, nullptr, 0, &deviceInfo)) {
-            wchar_t parentId[MAX_DEVICE_ID_LEN] = {};
+            wchar_t parentId[512] = {};
             DEVPROPTYPE propertyType = 0;
             DWORD requiredSize = 0;
             if (SetupDiGetDevicePropertyW(
