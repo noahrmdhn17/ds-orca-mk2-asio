@@ -87,7 +87,7 @@ IMMDevice* FindDsOrcaDevice(IMMDeviceEnumerator* pEnum, EDataFlow flow) {
         bool matchVidPid = (devId && ContainsCaseInsensitive(devId, L"VID_320C") && ContainsCaseInsensitive(devId, L"PID_1B0A"));
         if (devId) CoTaskMemFree(devId);
         IPropertyStore* pProps = nullptr;
-        bool matchName = false, isUsb = false;
+        bool matchName = false;
         if (SUCCEEDED(pDev->OpenPropertyStore(STGM_READ, &pProps)) && pProps) {
             PROPVARIANT varName;
             PropVariantInit(&varName);
