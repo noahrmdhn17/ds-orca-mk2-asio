@@ -621,6 +621,8 @@ private:
 };
 
 
+} // namespace
+
 class CDsOrcaClassFactory final : public IClassFactory {
 public:
     CDsOrcaClassFactory() : m_refs(1) { InterlockedIncrement(&g_cDllRef); }
