@@ -619,3 +619,90 @@ private:
     bool m_inChannelActive[2], m_outChannelActive[2];
     char m_errorMessage[124];
 };
+
+
+class CDsOrcaClassFactory final : public IClassFactory {
+public:
+    CDsOrcaClassFactory() : m_refs(1) { InterlockedIncrement(&g_cDllRef); }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (IsEqualGUID(riid, IID_IUnknown) || IsEqualGUID(riid, IID_IClassFactory)) {
+            *out = static_cast<IClassFactory*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override {
+        return static_cast<ULONG>(InterlockedIncrement(&m_refs));
+    }
+    ULONG STDMETHODCALLTYPE Release() override {
+        LONG refs = InterlockedDecrement(&m_refs);
+        if (refs == 0) { delete this; return 0; }
+        return static_cast<ULONG>(refs);
+    }
+    HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown* outer, REFIID riid, void** out) override {
+        if (outer) return CLASS_E_NOAGGREGATION;
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        auto* instance = new (std::nothrow) CDsOrcaMk2Asio();
+        if (!instance) return E_OUTOFMEMORY;
+        HRESULT hr = instance->QueryInterface(riid, out);
+        instance->Release();
+        return hr;
+    }
+    HRESULT STDMETHODCALLTYPE LockServer(BOOL lock) override {
+        if (lock) InterlockedIncrement(&g_cDllRef);
+        else InterlockedDecrement(&g_cDllRef);
+        return S_OK;
+    }
+private:
+    ~CDsOrcaClassFactory() { InterlockedDecrement(&g_cDllRef); }
+    volatile LONG m_refs;
+};
+
+extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        g_hModule = instance;
+        DisableThreadLibraryCalls(instance);
+    }
+    return TRUE;
+}
+
+extern "C" __declspec(dllexport) HRESULT STDMETHODCALLTYPE DllGetClassObject(
+    REFCLSID clsid, REFIID riid, LPVOID* out) {
+    if (!IsEqualGUID(clsid, CLSID_DsOrcaMk2Asio)) return CLASS_E_CLASSNOTAVAILABLE;
+    auto* factory = new (std::nothrow) CDsOrcaClassFactory();
+    if (!factory) return E_OUTOFMEMORY;
+    HRESULT hr = factory->QueryInterface(riid, out);
+    factory->Release();
+    return hr;
+}
+
+extern "C" __declspec(dllexport) HRESULT STDMETHODCALLTYPE DllCanUnloadNow() {
+    return (InterlockedCompareExchange(&g_cDllRef, 0, 0) == 0) ? S_OK : S_FALSE;
+}
+
+extern "C" __declspec(dllexport) HRESULT STDMETHODCALLTYPE DllRegisterServer() {
+    wchar_t modulePath[MAX_PATH] = {};
+    DWORD chars = GetModuleFileNameW(g_hModule, modulePath, MAX_PATH);
+    if (chars == 0 || chars >= MAX_PATH) return HRESULT_FROM_WIN32(GetLastError());
+
+    HRESULT hr = RegWriteString(HKEY_LOCAL_MACHINE, kClsidRegKey, nullptr, L"DS-ORCA MK2 ASIO");
+    if (SUCCEEDED(hr)) hr = RegWriteString(HKEY_LOCAL_MACHINE, kInprocRegKey, nullptr, modulePath);
+    if (SUCCEEDED(hr)) hr = RegWriteString(HKEY_LOCAL_MACHINE, kInprocRegKey, L"ThreadingModel", L"Apartment");
+    if (SUCCEEDED(hr)) hr = RegWriteString(HKEY_LOCAL_MACHINE, kAsioRegKey, nullptr, L"DS-ORCA MK2 ASIO");
+    if (SUCCEEDED(hr)) hr = RegWriteString(HKEY_LOCAL_MACHINE, kAsioRegKey, L"CLSID", kClsidString);
+    if (FAILED(hr)) {
+        RegDeleteSubtreeSafe(HKEY_LOCAL_MACHINE, kClsidRegKey);
+        RegDeleteSubtreeSafe(HKEY_LOCAL_MACHINE, kAsioRegKey);
+    }
+    return hr;
+}
+
+extern "C" __declspec(dllexport) HRESULT STDMETHODCALLTYPE DllUnregisterServer() {
+    HRESULT clsidHr = RegDeleteSubtreeSafe(HKEY_LOCAL_MACHINE, kClsidRegKey);
+    HRESULT asioHr = RegDeleteSubtreeSafe(HKEY_LOCAL_MACHINE, kAsioRegKey);
+    return FAILED(clsidHr) ? clsidHr : asioHr;
+}
