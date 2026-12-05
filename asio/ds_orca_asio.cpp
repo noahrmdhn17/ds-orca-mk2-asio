@@ -17,6 +17,7 @@
 #include <cstring>
 #include <cwchar>
 #include <new>
+#include <string>
 #include <vector>
 
 namespace {
