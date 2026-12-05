@@ -109,17 +109,36 @@ bool IsDsOrcaEndpoint(IMMDevice* pDev) {
 
                 if (SetupDiGetDeviceInterfaceDetailW(
                         devices, &interfaceData, detail, requiredSize, nullptr, &deviceInfo)) {
-                    wchar_t parentId[512] = {};
-                    DEVPROPTYPE propertyType = 0;
-                    DWORD requiredParentSize = 0;
+                    wchar_t currentId[512] = {};
+                    if (SetupDiGetDeviceInstanceIdW(
+                            devices, &deviceInfo, currentId,
+                            static_cast<DWORD>(_countof(currentId)), nullptr)) {
+                        // Walk up the devnode tree: the USB VID/PID may be an
+                        // ancestor rather than the endpoint's immediate parent.
+                        for (unsigned depth = 0; depth < 8 && currentId[0] != L'\\0'; ++depth) {
+                            if (ContainsCaseInsensitive(currentId, L"VID_320C") &&
+                                ContainsCaseInsensitive(currentId, L"PID_1B0A")) {
+                                matches = true;
+                                break;
+                            }
 
-                    if (SetupDiGetDevicePropertyW(
-                            devices, &deviceInfo, &DEVPKEY_Device_Parent, &propertyType,
-                            reinterpret_cast<PBYTE>(parentId), sizeof(parentId),
-                            &requiredParentSize, 0) &&
-                        propertyType == DEVPROP_TYPE_STRING) {
-                        matches = ContainsCaseInsensitive(parentId, L"VID_320C") &&
-                                  ContainsCaseInsensitive(parentId, L"PID_1B0A");
+                            SP_DEVINFO_DATA currentInfo{};
+                            currentInfo.cbSize = sizeof(currentInfo);
+                            if (!SetupDiOpenDeviceInfoW(devices, currentId, nullptr, 0, &currentInfo))
+                                break;
+
+                            wchar_t parentId[512] = {};
+                            DEVPROPTYPE propertyType = 0;
+                            DWORD requiredParentSize = 0;
+                            if (!SetupDiGetDevicePropertyW(
+                                    devices, &currentInfo, &DEVPKEY_Device_Parent, &propertyType,
+                                    reinterpret_cast<PBYTE>(parentId), sizeof(parentId),
+                                    &requiredParentSize, 0) ||
+                                propertyType != DEVPROP_TYPE_STRING || parentId[0] == L'\\0')
+                                break;
+
+                            wcsncpy_s(currentId, _countof(currentId), parentId, _TRUNCATE);
+                        }
                     }
                 }
             }
