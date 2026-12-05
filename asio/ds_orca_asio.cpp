@@ -8,6 +8,8 @@
 #include <avrt.h>
 #include <mmdeviceapi.h>
 #include <functiondiscoverykeys_devpkey.h>
+#include <setupapi.h>
+#include <devpkey.h>
 #include <objbase.h>
 #include <atomic>
 #include <cmath>
@@ -74,37 +76,53 @@ bool ContainsCaseInsensitive(const wchar_t* hay, const wchar_t* needle) {
     return false;
 }
 
+bool IsDsOrcaEndpoint(IMMDevice* pDev) {
+    if (!pDev) return false;
+
+    LPWSTR endpointId = nullptr;
+    if (FAILED(pDev->GetId(&endpointId)) || !endpointId) return false;
+
+    bool matches = false;
+    HDEVINFO devices = SetupDiGetClassDevsW(nullptr, nullptr, nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
+    if (devices != INVALID_HANDLE_VALUE) {
+        SP_DEVINFO_DATA deviceInfo{};
+        deviceInfo.cbSize = sizeof(deviceInfo);
+        if (SetupDiOpenDeviceInfoW(devices, endpointId, nullptr, 0, &deviceInfo)) {
+            wchar_t parentId[MAX_DEVICE_ID_LEN] = {};
+            DEVPROPTYPE propertyType = 0;
+            DWORD requiredSize = 0;
+            if (SetupDiGetDevicePropertyW(
+                    devices, &deviceInfo, &DEVPKEY_Device_Parent, &propertyType,
+                    reinterpret_cast<PBYTE>(parentId), sizeof(parentId), &requiredSize, 0) &&
+                propertyType == DEVPROP_TYPE_STRING) {
+                matches = ContainsCaseInsensitive(parentId, L"VID_320C") &&
+                          ContainsCaseInsensitive(parentId, L"PID_1B0A");
+            }
+        }
+        SetupDiDestroyDeviceInfoList(devices);
+    }
+
+    CoTaskMemFree(endpointId);
+    return matches;
+}
+
 IMMDevice* FindDsOrcaDevice(IMMDeviceEnumerator* pEnum, EDataFlow flow) {
     IMMDeviceCollection* pCol = nullptr;
     if (FAILED(pEnum->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, &pCol)) || !pCol) return nullptr;
+
     UINT count = 0;
     pCol->GetCount(&count);
     for (UINT i = 0; i < count; ++i) {
         IMMDevice* pDev = nullptr;
         if (FAILED(pCol->Item(i, &pDev)) || !pDev) continue;
-        LPWSTR devId = nullptr;
-        pDev->GetId(&devId);
-        bool matchVidPid = (devId && ContainsCaseInsensitive(devId, L"VID_320C") && ContainsCaseInsensitive(devId, L"PID_1B0A"));
-        if (devId) CoTaskMemFree(devId);
-        IPropertyStore* pProps = nullptr;
-        bool matchName = false;
-        if (SUCCEEDED(pDev->OpenPropertyStore(STGM_READ, &pProps)) && pProps) {
-            PROPVARIANT varName;
-            PropVariantInit(&varName);
-            if (SUCCEEDED(pProps->GetValue(PKEY_Device_FriendlyName, &varName)) && varName.vt == VT_LPWSTR && varName.pwszVal) {
-                if (ContainsCaseInsensitive(varName.pwszVal, L"ORCA") ||
-                    ContainsCaseInsensitive(varName.pwszVal, L"Dolphin") ||
-                    ContainsCaseInsensitive(varName.pwszVal, L"Soundprese")) matchName = true;
-            }
-            PropVariantClear(&varName);
-            pProps->Release();
-        }
-        if (matchVidPid || matchName) {
+
+        if (IsDsOrcaEndpoint(pDev)) {
             pCol->Release();
             return pDev;
         }
         pDev->Release();
     }
+
     pCol->Release();
     return nullptr;
 }
