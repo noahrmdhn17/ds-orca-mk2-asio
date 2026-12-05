@@ -1,0 +1,29 @@
+name: Build DS-ORCA MK2 ASIO
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Compile x64 DLL
+        shell: cmd
+        run: |
+          mkdir build\x64\Release
+          rc /nologo /Iasio /fobuild\x64\Release\control_panel.res asio\control_panel.rc
+          cl /nologo /MT /O2 /W3 /GS /EHsc /std:c++17 /DUNICODE /D_UNICODE /DWIN32 /DNDEBUG /D_WINDOWS /D_USRDLL /I. /Iasio /c /Fobuild\x64\Release\ds_orca_asio.obj asio\ds_orca_asio.cpp
+          cl /nologo /MT /O2 /W3 /GS /EHsc /std:c++17 /DUNICODE /D_UNICODE /DWIN32 /DNDEBUG /D_WINDOWS /D_USRDLL /I. /Iasio /c /Fobuild\x64\Release\control_panel.obj asio\control_panel.cpp
+          link /nologo /DLL /MACHINE:X64 /DEF:asio\ds_orca_asio.def /OUT:build\x64\Release\ds_orca_mk2_asio64.dll build\x64\Release\ds_orca_asio.obj build\x64\Release\control_panel.obj build\x64\Release\control_panel.res ole32.lib user32.lib advapi32.lib avrt.lib uuid.lib
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: ds-orca-mk2-asio64
+          path: build\x64\Release\ds_orca_mk2_asio64.dll
