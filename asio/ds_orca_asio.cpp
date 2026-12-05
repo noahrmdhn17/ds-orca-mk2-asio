@@ -82,35 +82,46 @@ bool IsDsOrcaEndpoint(IMMDevice* pDev) {
     LPWSTR endpointId = nullptr;
     if (FAILED(pDev->GetId(&endpointId)) || !endpointId) return false;
 
-    // IMMDevice::GetId returns an endpoint interface path (\\\\?\\SWD#...),
-    // while SetupDiOpenDeviceInfoW expects a device instance ID (SWD\\...).
-    // Convert the endpoint path before asking SetupAPI for its parent device.
-    wchar_t endpointInstanceId[512] = {};
-    const wchar_t* instanceSource = endpointId;
-    if (wcsncmp(instanceSource, L"\\\\?\\", 4) == 0) instanceSource += 4;
-    size_t instanceLength = 0;
-    for (; instanceSource[instanceLength] != 0 &&
-           instanceLength + 1 < _countof(endpointInstanceId); ++instanceLength) {
-        endpointInstanceId[instanceLength] =
-            (instanceSource[instanceLength] == L'#') ? L'\\' : instanceSource[instanceLength];
-    }
-    endpointInstanceId[instanceLength] = 0;
-
+    // The IMMDevice ID is a device-interface path, not a device instance ID.
+    // Open it as an interface and let SetupAPI return the associated devnode.
     bool matches = false;
-    HDEVINFO devices = SetupDiGetClassDevsW(nullptr, nullptr, nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
+    HDEVINFO devices = SetupDiGetClassDevsW(
+        nullptr, nullptr, nullptr,
+        DIGCF_ALLCLASSES | DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+
     if (devices != INVALID_HANDLE_VALUE) {
-        SP_DEVINFO_DATA deviceInfo{};
-        deviceInfo.cbSize = sizeof(deviceInfo);
-        if (SetupDiOpenDeviceInfoW(devices, endpointInstanceId, nullptr, 0, &deviceInfo)) {
-            wchar_t parentId[512] = {};
-            DEVPROPTYPE propertyType = 0;
+        SP_DEVICE_INTERFACE_DATA interfaceData{};
+        interfaceData.cbSize = sizeof(interfaceData);
+
+        if (SetupDiOpenDeviceInterfaceW(devices, endpointId, 0, &interfaceData)) {
             DWORD requiredSize = 0;
-            if (SetupDiGetDevicePropertyW(
-                    devices, &deviceInfo, &DEVPKEY_Device_Parent, &propertyType,
-                    reinterpret_cast<PBYTE>(parentId), sizeof(parentId), &requiredSize, 0) &&
-                propertyType == DEVPROP_TYPE_STRING) {
-                matches = ContainsCaseInsensitive(parentId, L"VID_320C") &&
-                          ContainsCaseInsensitive(parentId, L"PID_1B0A");
+            SP_DEVINFO_DATA deviceInfo{};
+            deviceInfo.cbSize = sizeof(deviceInfo);
+
+            SetupDiGetDeviceInterfaceDetailW(
+                devices, &interfaceData, nullptr, 0, &requiredSize, nullptr);
+
+            if (GetLastError() == ERROR_INSUFFICIENT_BUFFER && requiredSize > 0) {
+                std::vector<BYTE> detailBuffer(requiredSize);
+                auto* detail = reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(detailBuffer.data());
+                detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
+                deviceInfo.cbSize = sizeof(deviceInfo);
+
+                if (SetupDiGetDeviceInterfaceDetailW(
+                        devices, &interfaceData, detail, requiredSize, nullptr, &deviceInfo)) {
+                    wchar_t parentId[512] = {};
+                    DEVPROPTYPE propertyType = 0;
+                    DWORD requiredParentSize = 0;
+
+                    if (SetupDiGetDevicePropertyW(
+                            devices, &deviceInfo, &DEVPKEY_Device_Parent, &propertyType,
+                            reinterpret_cast<PBYTE>(parentId), sizeof(parentId),
+                            &requiredParentSize, 0) &&
+                        propertyType == DEVPROP_TYPE_STRING) {
+                        matches = ContainsCaseInsensitive(parentId, L"VID_320C") &&
+                                  ContainsCaseInsensitive(parentId, L"PID_1B0A");
+                    }
+                }
             }
         }
         SetupDiDestroyDeviceInfoList(devices);
