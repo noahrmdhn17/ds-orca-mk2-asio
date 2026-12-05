@@ -89,12 +89,12 @@ bool IsDsOrcaEndpoint(IMMDevice* pDev) {
     const wchar_t* instanceSource = endpointId;
     if (wcsncmp(instanceSource, L"\\\\?\\", 4) == 0) instanceSource += 4;
     size_t instanceLength = 0;
-    for (; instanceSource[instanceLength] != L'\\0' &&
+    for (; instanceSource[instanceLength] != 0 &&
            instanceLength + 1 < _countof(endpointInstanceId); ++instanceLength) {
         endpointInstanceId[instanceLength] =
             (instanceSource[instanceLength] == L'#') ? L'\\' : instanceSource[instanceLength];
     }
-    endpointInstanceId[instanceLength] = L'\\0';
+    endpointInstanceId[instanceLength] = 0;
 
     bool matches = false;
     HDEVINFO devices = SetupDiGetClassDevsW(nullptr, nullptr, nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
