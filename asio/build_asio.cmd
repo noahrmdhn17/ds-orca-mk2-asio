@@ -40,7 +40,7 @@ if /I "%TC_ARCH%"=="x64" (
 
 set "CFLAGS=/nologo /MT /O2 /W4 /WX /GS /EHsc /std:c++17 /DUNICODE /D_UNICODE /DWIN32 /DNDEBUG /D_WINDOWS /D_USRDLL /D_WIN32_WINNT=0x0600 /DNTDDI_VERSION=0x06000000 /I"%REPO_ROOT%" /I"%REPO_ROOT%\asio" /c"
 set "TEST_CFLAGS=/nologo /MT /O2 /W4 /WX /GS /EHsc /std:c++17 /DUNICODE /D_UNICODE /DWIN32 /DNDEBUG /D_CONSOLE /D_WIN32_WINNT=0x0600 /DNTDDI_VERSION=0x06000000 /I"%REPO_ROOT%" /I"%REPO_ROOT%\asio" /c"
-set "LIBS=ole32.lib user32.lib advapi32.lib setupapi.lib avrt.lib"
+set "LIBS=ole32.lib user32.lib advapi32.lib setupapi.lib avrt.lib uuid.lib"
 
 rc /nologo /I"%REPO_ROOT%\asio" /fo"%OBJ_DIR%\control_panel.res" "%REPO_ROOT%\asio\control_panel.rc" || goto :arch_fail
 cl %CFLAGS% /Fo"%OBJ_DIR%\ds_orca_asio.obj" "%REPO_ROOT%\asio\ds_orca_asio.cpp" || goto :arch_fail
