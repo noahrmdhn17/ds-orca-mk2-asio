@@ -1,11 +1,13 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <initguid.h>
 #include "shared/dsorca_ioctl.h"
 #include "asio/iasio_clean.h"
 #include "asio/control_panel.h"
 #include <audioclient.h>
 #include <avrt.h>
-#include <functiondiscoverykeys_devpkey.h>
 #include <mmdeviceapi.h>
+#include <functiondiscoverykeys_devpkey.h>
 #include <objbase.h>
 #include <atomic>
 #include <cmath>
