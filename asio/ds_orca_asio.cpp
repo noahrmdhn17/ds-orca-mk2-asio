@@ -82,12 +82,26 @@ bool IsDsOrcaEndpoint(IMMDevice* pDev) {
     LPWSTR endpointId = nullptr;
     if (FAILED(pDev->GetId(&endpointId)) || !endpointId) return false;
 
+    // IMMDevice::GetId returns an endpoint interface path (\\\\?\\SWD#...),
+    // while SetupDiOpenDeviceInfoW expects a device instance ID (SWD\\...).
+    // Convert the endpoint path before asking SetupAPI for its parent device.
+    wchar_t endpointInstanceId[512] = {};
+    const wchar_t* instanceSource = endpointId;
+    if (wcsncmp(instanceSource, L"\\\\?\\", 4) == 0) instanceSource += 4;
+    size_t instanceLength = 0;
+    for (; instanceSource[instanceLength] != L'\\0' &&
+           instanceLength + 1 < _countof(endpointInstanceId); ++instanceLength) {
+        endpointInstanceId[instanceLength] =
+            (instanceSource[instanceLength] == L'#') ? L'\\' : instanceSource[instanceLength];
+    }
+    endpointInstanceId[instanceLength] = L'\\0';
+
     bool matches = false;
     HDEVINFO devices = SetupDiGetClassDevsW(nullptr, nullptr, nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
     if (devices != INVALID_HANDLE_VALUE) {
         SP_DEVINFO_DATA deviceInfo{};
         deviceInfo.cbSize = sizeof(deviceInfo);
-        if (SetupDiOpenDeviceInfoW(devices, endpointId, nullptr, 0, &deviceInfo)) {
+        if (SetupDiOpenDeviceInfoW(devices, endpointInstanceId, nullptr, 0, &deviceInfo)) {
             wchar_t parentId[512] = {};
             DEVPROPTYPE propertyType = 0;
             DWORD requiredSize = 0;
