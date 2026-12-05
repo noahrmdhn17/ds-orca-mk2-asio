@@ -79,7 +79,6 @@ IMMDevice* FindDsOrcaDevice(IMMDeviceEnumerator* pEnum, EDataFlow flow) {
     if (FAILED(pEnum->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, &pCol)) || !pCol) return nullptr;
     UINT count = 0;
     pCol->GetCount(&count);
-    IMMDevice* fallbackUsb = nullptr;
     for (UINT i = 0; i < count; ++i) {
         IMMDevice* pDev = nullptr;
         if (FAILED(pCol->Item(i, &pDev)) || !pDev) continue;
@@ -93,22 +92,21 @@ IMMDevice* FindDsOrcaDevice(IMMDeviceEnumerator* pEnum, EDataFlow flow) {
             PROPVARIANT varName;
             PropVariantInit(&varName);
             if (SUCCEEDED(pProps->GetValue(PKEY_Device_FriendlyName, &varName)) && varName.vt == VT_LPWSTR && varName.pwszVal) {
-                if (ContainsCaseInsensitive(varName.pwszVal, L"ORCA") || ContainsCaseInsensitive(varName.pwszVal, L"Dolphin")) matchName = true;
-                if (ContainsCaseInsensitive(varName.pwszVal, L"USB")) isUsb = true;
+                if (ContainsCaseInsensitive(varName.pwszVal, L"ORCA") ||
+                    ContainsCaseInsensitive(varName.pwszVal, L"Dolphin") ||
+                    ContainsCaseInsensitive(varName.pwszVal, L"Soundprese")) matchName = true;
             }
             PropVariantClear(&varName);
             pProps->Release();
         }
         if (matchVidPid || matchName) {
-            if (fallbackUsb) fallbackUsb->Release();
             pCol->Release();
             return pDev;
         }
-        if (isUsb && !fallbackUsb) fallbackUsb = pDev;
-        else pDev->Release();
+        pDev->Release();
     }
     pCol->Release();
-    return fallbackUsb;
+    return nullptr;
 }
 
 void BuildWaveFormat(WAVEFORMATEXTENSIBLE* wf, uint32_t sampleRate, uint16_t bitsPerSample) {
