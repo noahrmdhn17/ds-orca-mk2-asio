@@ -670,7 +670,7 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-__declspec(dllexport) HRESULT STDMETHODCALLTYPE DllGetClassObject(
+extern "C" __declspec(dllexport) HRESULT STDMETHODCALLTYPE DllGetClassObject(
     REFCLSID clsid, REFIID riid, LPVOID* out) {
     if (!IsEqualGUID(clsid, CLSID_DsOrcaMk2Asio)) return CLASS_E_CLASSNOTAVAILABLE;
     auto* factory = new (std::nothrow) CDsOrcaClassFactory();
@@ -680,7 +680,7 @@ __declspec(dllexport) HRESULT STDMETHODCALLTYPE DllGetClassObject(
     return hr;
 }
 
-__declspec(dllexport) HRESULT STDMETHODCALLTYPE DllCanUnloadNow() {
+extern "C" __declspec(dllexport) HRESULT STDMETHODCALLTYPE DllCanUnloadNow() {
     return (InterlockedCompareExchange(&g_cDllRef, 0, 0) == 0) ? S_OK : S_FALSE;
 }
 
