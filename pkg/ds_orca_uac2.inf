@@ -1,0 +1,152 @@
+;
+; ds_orca_uac2.inf
+; DS-ORCA MK3 Pure-WDM USB Audio Class 2.0 Driver
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = MEDIA
+ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider    = %MfgName%
+CatalogFile = ds_orca_uac2.cat
+DriverVer   = 12/04/2026,27.1.0.0
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir  = 12
+DsOrca.CopyList = 12
+
+[SourceDisksNames.x86]
+1 = %DiskName%,,,\x86
+
+[SourceDisksNames.amd64]
+1 = %DiskName%,,,\x64
+
+[SourceDisksFiles]
+ds_orca_uac2.sys = 1
+
+[Manufacturer]
+%MfgName% = DsOrca,NTx86,NTamd64
+
+[ControlFlags]
+ExcludeFromSelect = *
+
+[DsOrca.NTx86]
+%DsOrca.DeviceDesc% = DsOrca_Install, USB\VID_0D8C&PID_0270&MI_00
+
+[DsOrca.NTamd64]
+%DsOrca.DeviceDesc% = DsOrca_Install, USB\VID_0D8C&PID_0270&MI_00
+
+[DsOrca_Install.NTx86]
+Include   = ks.inf, wdmaudio.inf
+Needs     = KS.Registration, WDMAUDIO.Registration
+CopyFiles = DsOrca.CopyList
+AddReg    = DsOrca.AddReg
+
+[DsOrca_Install.NTamd64]
+Include   = ks.inf, wdmaudio.inf
+Needs     = KS.Registration, WDMAUDIO.Registration
+CopyFiles = DsOrca.CopyList
+AddReg    = DsOrca.AddReg
+
+[DsOrca.CopyList]
+ds_orca_uac2.sys
+
+[DsOrca.AddReg]
+HKR,,AssociatedFilters,,"wdmaud,redbook"
+HKR,,Driver,,ds_orca_uac2.sys
+HKR,,CLSID,,%Proxy.CLSID%
+
+HKR,Drivers,SubClasses,,"wave,mixer"
+HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\mixer\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\wave\wdmaud.drv,Description,,%DsOrca.DeviceDesc%
+HKR,Drivers\mixer\wdmaud.drv,Description,,%DsOrca.DeviceDesc%
+
+[DsOrca_Install.NTx86.HW]
+AddReg = DsOrca_HW.AddReg
+
+[DsOrca_Install.NTamd64.HW]
+AddReg = DsOrca_HW.AddReg
+
+[DsOrca_HW.AddReg]
+; FILE_DEVICE_SOUND (0x1D)
+HKR,,DeviceType,0x10001,0x0000001D
+; SDDL_DEVOBJ_SYS_ALL_ADM_RWX_WORLD_RWX_RES_RWX
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GRGWGX;;;BA)(A;;GRGWGX;;;WD)(A;;GRGWGX;;;RC)"
+
+[DsOrca_Install.NTx86.Services]
+AddService = ds_orca_uac2, %SPSVCINST_ASSOCSERVICE%, DsOrca_Service_Inst
+
+[DsOrca_Install.NTamd64.Services]
+AddService = ds_orca_uac2, %SPSVCINST_ASSOCSERVICE%, DsOrca_Service_Inst
+
+[DsOrca_Service_Inst]
+DisplayName   = %DsOrca.SvcDesc%
+ServiceType   = %SERVICE_KERNEL_DRIVER%
+StartType     = %SERVICE_DEMAND_START%
+ErrorControl  = %SERVICE_ERROR_NORMAL%
+ServiceBinary = %12%\ds_orca_uac2.sys
+
+[DsOrca_Install.NTx86.Interfaces]
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_Topology%, DsOrca.I.Topology
+AddInterface = %KSCATEGORY_TOPOLOGY%, %KSNAME_Topology%, DsOrca.I.Topology
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_Wave%,     DsOrca.I.Wave
+AddInterface = %KSCATEGORY_RENDER%,   %KSNAME_Wave%,     DsOrca.I.Wave
+AddInterface = %KSCATEGORY_CAPTURE%,  %KSNAME_Wave%,     DsOrca.I.Wave
+AddInterface = %KSCATEGORY_REALTIME%, %KSNAME_Wave%,     DsOrca.I.Wave
+
+[DsOrca_Install.NTamd64.Interfaces]
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_Topology%, DsOrca.I.Topology
+AddInterface = %KSCATEGORY_TOPOLOGY%, %KSNAME_Topology%, DsOrca.I.Topology
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_Wave%,     DsOrca.I.Wave
+AddInterface = %KSCATEGORY_RENDER%,   %KSNAME_Wave%,     DsOrca.I.Wave
+AddInterface = %KSCATEGORY_CAPTURE%,  %KSNAME_Wave%,     DsOrca.I.Wave
+AddInterface = %KSCATEGORY_REALTIME%, %KSNAME_Wave%,     DsOrca.I.Wave
+
+[DsOrca.I.Topology]
+AddReg = DsOrca.I.Topology.AddReg
+
+[DsOrca.I.Topology.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DsOrca.TopoDesc%
+HKR,"EP\0",%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,"EP\0",%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,%REG_DWORD%,0x1
+
+[DsOrca.I.Wave]
+AddReg = DsOrca.I.Wave.AddReg
+
+[DsOrca.I.Wave.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DsOrca.WaveDesc%
+
+[Strings]
+; Localizable
+MfgName           = "DS-ORCA"
+DiskName          = "DS-ORCA MK3 Audio Driver Installation Disk"
+DsOrca.DeviceDesc = "DS-ORCA MK3 USB Audio 2.0"
+DsOrca.SvcDesc    = "DS-ORCA MK3 USB Audio 2.0 Driver"
+DsOrca.TopoDesc   = "DS-ORCA MK3 Audio Topology"
+DsOrca.WaveDesc   = "DS-ORCA MK3 Audio Wave"
+
+; Non-Localizable
+SPSVCINST_ASSOCSERVICE = 0x00000002
+SERVICE_KERNEL_DRIVER  = 0x00000001
+SERVICE_DEMAND_START   = 0x00000003
+SERVICE_ERROR_NORMAL   = 0x00000001
+REG_DWORD              = 0x00010001
+
+Proxy.CLSID         = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSCATEGORY_AUDIO    = "{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_RENDER   = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_CAPTURE  = "{65E8773D-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
+KSCATEGORY_TOPOLOGY = "{DDA54A40-1E4C-11D1-A050-405705C10000}"
+KSNODETYPE_ANY      = "{00000000-0000-0000-0000-000000000000}"
+
+PKEY_AudioEndpoint_Association               = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},2"
+PKEY_AudioEndpoint_Supports_EventDriven_Mode = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},7"
+
+; Must match PcRegisterSubdevice names in driver/adapter.cpp
+KSNAME_Topology = "Topology"
+KSNAME_Wave     = "Wave"
